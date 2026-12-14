@@ -1,0 +1,32 @@
+// 封面另外构图。静态展示时让鹤翼飞出圆形取景框。
+C coverArt(V p,Atlas tex){
+    C c=paperSky(p,.0);
+    V sun=V(.685,.019);
+    V q=(p-sun)/.944;
+    float r=length(q),a=atan2(q.y,q.x);
+    if(r<.798){
+        c=scroll(q*1.14+V(.02,.22),3.32,V(.389,.439),.29);
+    }
+    c=mix(c,jade,ring(q,.806,.004));
+    c=mix(c,jade,ring(q,.845,.021)*arc(a,187.,.31));
+    c=mix(c,jade,ring(q,.904,.0016));
+    c=mix(c,brass,ring(q,.904,.016)*arc(a+.33,4.,.211));
+    for(int i=0;i<4;i++){
+        V d=q-.904*polar(.72+pi*.5*i);
+        c=mix(c,paper,disk(d,.06));
+        c=mix(c,jade,star(d,.061));
+    }
+    V v=p-V(-.942,.087);
+    for(int i=0;i<4;i++){
+        V offset=V(((i%2)-.5)*.612,(.5-i/2)*.614);
+        c=mix(c,jade,glyph(v-offset,i,.68,tex));
+    }
+    V z=v+V(0,.805);
+    for(int i=0;i<4;i++){
+        float x=(i-1.5)*.17;
+        c=mix(c,jade,glyph(z-V(x,0),22+i,.103,tex));
+    }
+    c=mix(c,brass,star(V(abs(z.x)-.442,z.y),.047));
+    c=crane(c,(p-V(.51,-.211))/.628,5.47);
+    return c;
+}

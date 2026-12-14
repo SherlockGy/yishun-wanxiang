@@ -1,0 +1,142 @@
+// 局部坐标的纵轴沿花瓣生长方向，横轴沿花瓣宽度，法向朝花心。
+// 凹面用二次曲面求交，水面的反射光线与相机光线走同一套几何。
+struct PetalHit {
+    float depth,progress,lateral,margin,layer,seed;
+    C normal;
+};
+PetalHit intersectLily(C origin,C ray,float t){
+    PetalHit hit={100.,0.,0.,0.,0.,0.,C(0,1,0)};
+    float spinAngle=.56*t-.42*S(.1,2.5,t)+.12;
+    for(int j=0;j<4;j++){
+        int count=9-j;
+        float k=float(j);
+        float L=1.91-.288*k;
+        float W=.609-.084*k;
+        float A=.386+.03*k,B=.163+.032*k;
+        for(int i=0;i<count;i++){
+            float seed=hash(193.+i+9.*k);
+            float open=S(-.39+.31*k+.23*seed,1.62+.411*k+.36*seed,t);
+            float a=tau*float(i)/float(count)+spinAngle+.53*k+.049*sin(5.*seed);
+            float b=.339-.069*k+(1.005-.155*k)*open+.084*(seed-.5)+.026*sin(2.21*t+15.*seed);
+            C radial=C(cos(a),0,sin(a));
+            C X=C(-sin(a),0,cos(a)),Y=radial*sin(b)+C(0,cos(b),0);
+            C Z=C(0,sin(b),0)-radial*cos(b);
+            C delta=origin-C(0,.148+.061*k+.025*sin(2.2*t),0)-(.134-.017*k)*radial;
+            float ox=dot(delta,X),oy=dot(delta,Y),oz=dot(delta,Z);
+            float vx=dot(ray,X),vy=dot(ray,Y),vz=dot(ray,Z);
+            // 给叶片添加由根至尖衰减的侧倾，相邻花瓣顺次搭接。
+            float tilt=.271+.048*k;
+            float aa=A*vx*vx+B*vy*vy-tilt*vx*vy/L;
+            float bb=2.*A*vx*ox+B*vy*(2.*oy-L)-vz+tilt*(vx-(ox*vy+oy*vx)/L);
+            float cc=A*ox*ox+B*oy*(oy-L)-oz+tilt*ox*(1.-oy/L);
+            float disc=bb*bb-4.*aa*cc;
+            if(disc<=0.)continue;
+            float root=sqrt(disc);
+            for(int l=0;l<2;l++){
+                float dist=(-bb+(l?root:-root))/(2.*aa);
+                if(dist<=0.||dist>=hit.depth)continue;
+                float u=(oy+dist*vy)/L;
+                if(u<=.0||u>=1.)continue;
+                float x=ox+dist*vx;
+                float hw=W*sqrt(4.*u*(1.-u))*(1.09-.41*u)*(1.-.49*pow(u,6.))*(.59+.41*S(.0,.42,u));
+                float edge=hw-abs(x);
+                if(edge<0.)continue;
+                hit.depth=dist;hit.progress=u;hit.lateral=x/hw;
+                hit.normal=normalize(Z-(2.*A*x+tilt*(1.-u))*X-(B*L*(2.*u-1.)-tilt*x/L)*Y);
+                hit.margin=edge;hit.seed=seed;hit.layer=k;
+            }
+        }
+    }
+    // 莲蓬填满根部，反射时也按实际的遮挡关系求交。
+    C delta=origin-C(0,.314+.025*sin(2.2*t),0);
+    float proj=dot(ray,delta);
+    float gap=proj*proj-dot(delta,delta)+.184*.184;
+    if(gap>0.){
+        float d=-proj-sqrt(gap);
+        if(d>0.&&d<hit.depth){
+            hit.depth=d;
+            hit.normal=normalize(delta+d*ray);
+            hit.layer=4.;
+        }
+    }
+    return hit;
+}
+C porcelain(PetalHit h,C ro,C ray,float t){
+    C pos=ro+ray*h.depth;
+    C n=h.normal;
+    if(h.layer>3.5)return mix(C(.933,.459,.322),C(1.34,.896,.612),.5+.48*n.y);
+    float inside=step(dot(n,ray),0.);
+    n*=2.*inside-1.;
+    float u=h.progress,x=h.lateral,k=h.layer;
+    C light=normalize(C(-.63,.81,.04));
+    float noon=.57+.43*dot(n,light);
+    float fresnel=pow(1.-abs(dot(n,ray)),2.);
+    float translucency=saturate(.19+u*.72+noon*.38-.218*abs(x));
+    float tip=S(.62,1.09,u+.1*x*x);
+    C pearl=mix(C(.575,.233,.377),C(1.12,.912,.858),S(.03,.93,translucency));
+    pearl=mix(pearl,C(1.12,.324,.409),.82*tip);
+    pearl=mix(pearl,C(1.14,.541,.226),.74*(1.-S(.14,.69,u))*(.33+.67*inside));
+    C shade=mix(C(.35,.465,.697),C(.686,.211,.29),.61+.31*x);
+    float thick=.49*S(.21,.83,u)+.29*noon+.157*(1.-sq(x));
+    C color=mix(shade,pearl,clamp(thick,.065,1.));
+    float veins=dot(pos,C(.16,.11,.2))+.18*sin(6.*u+h.seed)+x*(.75+.6*u);
+    color+=(.02*cos(49.*veins)+.009*cos(149.*veins))*(1.-abs(x));
+    color+=C(.77,.495,.24)*exp(-4.5*length(pos.xz))*inside;
+    color+=C(.29,.278,.267)*fresnel+.16*pow(saturate(dot(n,normalize(light-ray))),22.);
+    color+=C(.15,.073,.013)*S(.11,.0,h.margin);
+    // 每片仅在外缘留一道金色高光，随镜头起伏。
+    float sparkle=.5+.5*sin(9.*u+5.*h.seed+2.*t+1.3*x);
+    C goldEdge=mix(C(.86,.44,.092),C(1.88,1.56,.82),sparkle);
+    color=mix(color,goldEdge,S(.009,.002,h.margin));
+    return color;
+}
+C lagoon(V p,float t){
+    float dawn=S(2.95,4.28,t);
+    C sky=mix(C(.94,.697,.52),C(.125,.375,.448),S(-.52,1.01,p.y));
+    sky+=C(.38,.242,.133)*exp(-1.48*len2(p+V(.82,-.54)));
+    sky+=.075*(fb(p*V(2.6,5.1)+V(.05*t,0.),4)-.52);
+    C c=sky;
+    float angle=.93-.698*S(.0,3.18,t)-.119*S(2.92,4.,t);
+    float height=1.01-.395*S(.42,2.55,t)+2.25*S(3.06,4.58,t);
+    float reach=5.92+1.03*S(-.1,2.9,t)+.238*sin(1.56*t);
+    C ro=C(0,height+reach*sin(angle),reach*cos(angle));
+    C dir=normalize(C(p.x,p.y*cos(angle)-4.11*sin(angle),-4.11*cos(angle)-p.y*sin(angle)));
+    PetalHit h=intersectLily(ro,dir,t);
+    if(h.depth<99.) c=porcelain(h,ro,dir,t);
+    else if(dir.y<0.){
+        float dy=-ro.y/dir.y;
+        C surface=ro+dir*dy;
+        V g=surface.xz;
+        float distance=length(g);
+        float ridge=sin(12.*distance-5.3*t+1.25*sin(3.3*distance-1.9*t));
+        float e=fb(g*V(2.,8.)+V(.38*t,t),4)-.48;
+        V m=.052*(g/(.12+distance))*ridge+.207*V(.4*e,e)+V(.0,.004*cos(31.*distance-8.*t));
+        C bounce=reflect(dir,normalize(C(m.x,1,m.y)));
+        PetalHit ref=intersectLily(surface,bounce,t);
+        float far=S(1.2,15.,dy);
+        float glint=pow(saturate(dot(bounce,normalize(C(-.31,.46,-.85)))),85.);
+        C water=mix(C(.033,.291,.371),C(.416,.729,.713),far+.117*ridge+.16*e);
+        float ao=1.-.68*exp(-.47*len2(g));
+        water*=ao;
+        water+=C(1.126,.87,.494)*glint*.72;
+        water+=C(.454,.281,.34)*exp(-.728*len2(g))*.87;
+        if(ref.depth<99.)water=mix(water,porcelain(ref,surface,bounce,t),.405+.1*e);
+        float wave=distance+.042*e;
+        for(int i=0;i<3;i++){
+            float r=.28+fract(.214*t+.333*i)*4.;
+            water+=C(.82,.702,.43)*exp(-sq((wave-r)*53.))*.53*S(4.14,1.2,r)*S(.28,.59,r);
+        }
+        c=mix(water,sky,S(8.22,26.,dy));
+    }
+    // 暖光微尘沿着上升气流穿过浅景深。
+    for(int j=0;j<3;j++){
+        V g=p*(4.1+1.7*j)+V(1.17*j+.169*t,-.316*t);
+        float f=rnd(floor(g)+31.);
+        V delta=fract(g)-.5+.254*polar(f*121.+t*.58);
+        float intensity=pow(f,13.)*(.4+.278*sin(t*3.1+f*127.));
+        float radius=.084-.029*j;
+        c+=C(1.19,.901,.526)*intensity*(S(radius*1.64,.0,length(delta))*.46+.22*exp(-len2(delta)*86.));
+        if(j==2)c+=C(1.27,1.1,.76)*intensity*star(delta,.156);
+    }
+    return c+C(.124,.077,.043)*dawn;
+}

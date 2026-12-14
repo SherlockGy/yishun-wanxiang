@@ -1,0 +1,60 @@
+C shot(V p,float t,Atlas tex){
+    if(t>=24.)return coverArt(p,tex);
+    if(t<3.32)return opening(p,t,tex);
+    if(t<4.36){
+        float d=p.y-tide(-p,t)-mix(-1.75,1.76,S(3.36,4.35,t));
+        float m=S(-.19,.169,d);
+        C c=mix(lagoon(p,max(t-4.,-.5)),silkTitle(p,t-1.69,tex),m);
+        return c+foil(2.*t+3.*p.x)*.42*exp(-sq(d*15.));
+    }
+    if(t<7.35)return lagoon(p,t-4.);
+    if(t<8.64){
+        float k=S(7.43,8.51,t+.24*p.y+.085*noise(p*3.17));
+        return mix(lagoon(p,t-4.),mountains(p,t-8.,tex),k);
+    }
+    if(t<13.)return mountains(p,t-8.,tex);
+    if(t<20.)return afterglow(p,t,tex);
+    if(t<21.48){
+        float d=p.y-.77*tide(p,1.17*t)-mix(-1.631,1.72,S(20.,21.394,t));
+        C c=mix(closure(p,t-20.,tex),festival(p,t-16.),S(.062,.14,d));
+        c=mix(c,foil(3.*p.x+t),cover(abs(d-.026)-.008,.0025));
+        c=mix(c,C(.153,.561,.554),cover(abs(d-.125)-.072,.003));
+        c=mix(c,foil(7.*p.x-.8*t),cover(abs(d-.205)-.016,.002));
+        return c;
+    }
+    return closure(p,t-20.,tex);
+}
+kernel void expose(Atlas atlas [[texture(0)]],texture2d<half,access::write> target [[texture(1)]],constant Params &pm [[buffer(0)]],uint2 xy [[thread_position_in_grid]]){
+    V size=V(pm.width,pm.height);
+    C sum=0.;
+    float n=float(pm.samples);
+    float jitter=rnd(V(xy));
+    for(int j=0;j<pm.samples;j++){
+        V d=fract(V(.5)+float(j)*V(.75487766,.569840296));
+        V p=((V(xy)+d)*2.-size)*V(1,-1)/size.y;
+        float shutter=((float(j)+.5+.8*(jitter-.5))/n-.5)*.53;
+        float t=(float(pm.frame)+.5+shutter)/60.;
+        C c=shot(p,t,atlas);
+        sum+=c*c;
+    }
+    target.write(half4(half3(sum/n),1.),xy);
+}
+// 以多级缩小的高亮图层模拟镜头散射，最后叠加随帧变化的细颗粒。
+kernel void finish(texture2d<float> src [[texture(0)]],texture2d<float,access::write> target [[texture(1)]],constant Params &pm [[buffer(0)]],uint2 xy [[thread_position_in_grid]]){
+    V uv=(V(xy)+.5)/V(pm.width,pm.height);
+    float t=pm.frame/60.;
+    float grain=rnd(V(xy)+V(pm.frame*19,pm.frame%113))-rnd(V(xy)+V(139,88));
+    C col=src.read(xy).rgb;
+    float strength=S(3.37,4.25,t)*(1.-S(19.97,21.37,t));
+    C glow=0.;
+    for(int i=0;i<5;i++){
+        C c=src.sample(linearSampler,uv,level(log2(float(pm.height)/1080.)+2.4+1.44*i)).rgb;
+        glow+=max(c-.24,0.)*(.035-.003*i);
+    }
+    col+=glow*strength;
+    col=sqrt(max(col,0.));
+    col=mix(col,1.-.13*exp(-max(col-.87,0.)/.13),step(.87,col)*strength);
+    float paperNoise=(noise(uv*V(890,450))-.5)*.018;
+    col+=grain*.022+paperNoise-.025*len2(uv-.5);
+    target.write(float4(saturate(col),1.),xy);
+}

@@ -1,0 +1,9 @@
+# 依赖、系统文件与本地渲染结果不进入发布仓库。
+node_modules/
+work/
+out/
+.DS_Store
+.playwright-mcp/
+*.log
+.env
+.env.*

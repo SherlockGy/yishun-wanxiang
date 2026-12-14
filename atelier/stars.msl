@@ -1,0 +1,141 @@
+// 星河的不同层分别随视线平移，近星的位移比远星略大。
+C twilight(V p,float t){
+    float u=S(-.44,2.98,t);
+    float horizon=S(1.22,-.72,p.y);
+    C night=mix(C(.026,.068,.213),C(.171,.453,.523),horizon);
+    C sky=mix(C(.063,.252,.327),night,u);
+    sky+=C(.224,.049,.168)*exp(-1.12*len2((p-V(-.827,.27))*V(.89,1.34)));
+    V z=spin(p,-.426);
+    z.y-=.125+.102*cos(2.*z.x+.26*t);
+    V q=z*V(2.7,4.7)+V(.048*t,.09);
+    float nebula=fb(q+.72*fb(q*1.45,4),6);
+    float cloud=fb(q*2.51+2.2*nebula,5);
+    float fog=exp(-3.48*abs(z.y+.48*(nebula-.53)));
+    sky+=mix(C(.427,.252,.447),C(.107,.496,.572),S(-1.42,.97,p.x))*pow(cloud,2.13)*fog;
+    sky+=C(.064,.102,.167)*sq(nebula);
+    for(int i=0;i<4;i++){
+        float j=float(i);
+        V g=p*(13.1*pow(1.97,j))+V(16.7*j,.036*t*(4.-j));
+        float h=rnd(floor(g)+16.);
+        V d=fract(g)-.5+.345*polar(131.*rnd(floor(g)));
+        float glint=(.67+.33*sin(t*1.54+h*316.))*pow(h,33.-21.*fog);
+        sky+=mix(C(.417,.862,1.03),C(1.27,.837,.476),h)*glint*(exp(-sq(length(d)*14.3))+.21*exp(-sq(length(d)*4.8)));
+        if(i==0&&h>.963)sky+=silk*glint*star(d,.341);
+    }
+    return sky;
+}
+// 火花走抛物线，亮度在展开后自然衰减，避免整屏突闪。
+C fireworks(V p,float age,float size,C tint,float seed){
+    if(age<=0.||age>=2.61)return C(0);
+    V z=p/size+V(0,.131*age*age);
+    float r=length(z),a=atan2(z.y,z.x)/tau+.5;
+    float spread=1.-exp(-age*2.338);
+    if(r>spread*1.09+.07)return C(0);
+    float decay=exp(-1.156*age)*S(2.61,1.42,age)*S(.0,.29,age);
+    C c=tint*exp(-sq(r/(.073+.27*age)))*exp(-age*4.82)*1.19;
+    for(int j=0;j<4;j++){
+        float count=75.-float(j)*9.;
+        float id=floor(a*count);
+        float h=hash(id+float(j)*17.+seed);
+        float b=hash(id+float(j)*31.+9.+seed);
+        float radius=(.865-.17*float(j)+.183*h)*spread;
+        float side=(fract(a*count)-(.208+.584*b))*tau/count*r;
+        float d=radius-r;
+        float core=exp(-sq(side/.0042)-sq(d/.013));
+        float trail=exp(-abs(side)*298.-abs(d)*4.79)*S(-.004,.014,d);
+        float sparks=pow(saturate(.54+.46*cos(164.*d+8.*age+32.*h)),4.);
+        c+=(tint+.44*b)*decay*(3.71*core+1.027*trail*(.57+.77*sparks));
+    }
+    return c;
+}
+// 远近各层天灯的灯罩从下方受光，开口和纸褶跟随倾斜方向。
+C lantern(C c,V p,float size,float k,float t,float opacity){
+    V z=spin(p/size,.176*sin(1.34*t+65.*k));
+    float r=length(z);
+    if(r>4.32)return c;
+    float f=.93+.065*cos(t*5.6+91.*k);
+    c+=C(1.083,.392,.104)*opacity*f*(.29*exp(-.51*r*r)+.087*exp(-.164*r*r));
+    if(r>1.6)return c;
+    float y=z.y;
+    float a=abs(z.x);
+    float w=.739+.084*y-.165*sq(y-.184);
+    float side=a-w;
+    float top=y-.961+.31*pow(a,2.72);
+    float base=-y-.869+.335*a*a;
+    float d=max(max(top,base),side);
+    float light=exp(-1.74*len2(z+V(0,.48)));
+    float vignette=.71+.29*S(.785,.02,a);
+    C panel=mix(C(1.29,.274,.044),C(2.26,1.359,.556),light);
+    panel*=vignette*f*(1.+.028*cos(y*31.));
+    float seams=min(abs(a-.382*w),abs(a-.921*w));
+    panel*=1.-.18*cover(seams-.012,.019);
+    panel+=C(.41,.278,.103)*S(.046,0.,abs(base+.114));
+    panel+=C(.57,.454,.093)*S(.052,0.,abs(top+.074));
+    panel+=C(1.53,1.21,.84)*exp(-7.3*len2((z+V(.008,.707))*V(1.1,2.4)));
+    float feathering=clamp(.00134/size,.005,.42);
+    return mix(c,panel,opacity*cover(d,feathering));
+}
+C lanternField(C c,V p,float t,int begin,int end){
+    for(int j=begin;j<end;j++){
+        float i=float(j);
+        float h=hash(i+79.),k=hash(i+322.);
+        float speed=.117+.295*sq(h);
+        float depth=1.+.081*t*h;
+        float size=(.013+.086*pow(h,3.1))*depth;
+        float lift=(t-2.)*speed;
+        V b=V((k-.5)*3.88*depth+.061*cos(.96*t+i*14.),-.56+1.32*hash(i+9.)+lift);
+        if(j==8||j==22)b.x+=.38;
+        if(j>=32){
+            float side=j%2?1.:-1.;
+            b.x=side*(1.216+.181*(t-2.)+.06*sin(t*1.65+i));
+            b.y=-1.45+.75*(t-(j==32?.082:1.49));
+            size=(.192+.04*float(j-32))*depth;
+        }
+        float alpha=j>=32?1.:S(-1.09,-.268,b.y)*(.76+.24*h);
+        c=lantern(c,p-b,size,k,t,alpha);
+    }
+    return c;
+}
+C festival(V p,float t){
+    float show=S(-.86,.91,t);
+    float line=-1.56+1.013*S(-.61,1.93,t)-.278*S(2.64,4.82,t);
+    V q=p;
+    float water=max(0.,line-p.y);
+    float ripple=0.;
+    if(water>0.){
+        ripple=fb(p*V(6.4,134.)+V(.17*t,2.46*t),4)-.5;
+        q.y=line+water*1.38+ripple*(.034+.636*water);
+        q.x+=ripple*(.015+.132*water);
+    }
+    V b=q+V(.102*t-.016*t*t,-line-.65);
+    C c=twilight(b,t);
+    float high=q.y-line;
+    c+=C(.426,.155,.009)*exp(-2.645*max(0.,high));
+    if(t>-.87){
+        c+=fireworks(q-V(.743,line+1.056),t-.031,.526,C(1.22,.729,.305),7.1);
+        c+=fireworks(q-V(-.71,line+.811),t-.464,.401,C(.38,.837,1.29),2.7);
+        c+=fireworks(q-V(-.115,line+.937),t-1.347,.697,C(1.21,.687,.379),4.);
+        c+=fireworks(q-V(1.14,line+.576),t-1.864,.384,C(1.36,.467,.391),21.);
+        c+=fireworks(q-V(-1.085,line+.694),t-2.148,.343,C(1.06,.742,.258),13.);
+        c+=fireworks(q-V(.597,line+.966),t-2.637,.494,C(.528,.851,1.32),32.);
+        c+=fireworks(q-V(-.475,line+1.079),t-3.112,.631,C(1.42,.862,.434),55.);
+    }
+    // 光影下的远山与临水人家。
+    for(int j=0;j<3;j++){
+        float i=float(j);
+        float h=.063+(.16+.15*abs(q.x))*fb(V(q.x*(3.+.37*i)+7.*i+.036*t,i),6)-.074*i;
+        h+=.061*q.x*q.x*(.68+.66*sin(i*7.6));
+        c=mix(c,mix(C(.205,.305,.46),C(.012,.086,.144),i*.5),cover(high-h)*(.59+.19*i));
+    }
+    float lamp=pow(noise(V(q.x*142.,8.)),4.);
+    c+=C(1.56,.839,.296)*lamp*exp(-sq((high-.011)/.009));
+    c=lanternField(c,q,t,0,32);
+    if(water>0.){
+        c*=C(.53,.615,.726);
+        c+=ripple*.089;
+        c+=C(.06,.166,.197)*exp(-water*4.);
+        c+=C(1.08,.621,.217)*pow(saturate(.39+ripple),4.)*S(.39,.0,water);
+    }
+    if(t>-.86)c=mix(c,lanternField(c,p,t,32,34),show);
+    return c;
+}

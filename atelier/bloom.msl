@@ -1,0 +1,78 @@
+// 蝶翅按照展翅角度改变宽度和受光，脉络只沿翅面展开。
+C butterfly(C sky,V p,float t){
+    float start=O(-.52,.58,t);
+    float fly=S(1.22,2.94,t);
+    float flap=cos(6.38*t-.69+.78*fly);
+    float bank=.115*sin(3.4*t)+.35*(1.-start)-.64*fly;
+    float scale=(.802+.063*sin(3.48*t))*(.31+.69*start)*(1.-.797*fly);
+    V motion=V(.147*sin(2.63*t)+2.27*fly*fly,.08*cos(4.87*t)+.766*fly);
+    V v=spin((p-motion)/scale,bank);
+    V q=V(abs(v.x),v.y);
+    float width=.762+.237*flap;
+    V w=q/V(width,1.);
+    w.y-=.053*w.x*(1.-flap);
+    float a=atan2(w.y,w.x),r=length(w);
+    float top=1.526*exp(-sq((a-.446)/.569));
+    float bottom=.912*exp(-sq((a+.735)/.57));
+    float tail=.204*exp(-sq((a+1.035)/.091));
+    float rim=max(top,bottom+tail)+.016*cos(a*42.)*S(.29,-.63,a)+.048;
+    float u=r/max(rim,.025);
+    C c=sky;
+    float light=exp(-1.29*len2(v));
+    c+=C(.067,.187,.193)*light+C(.056,.194,.213)*exp(-9.*abs(r-rim));
+    float vein=a+.085*sin(3.3*u+.31)+.054*u;
+    float stripe=abs(fract(vein*5.67+.674)-.5);
+    if(u<1.){
+        float fleck=rnd(floor(w*336.));
+        float stroke=sin(121.*r+16.*a+.98*fleck);
+        float sheen=.5+.5*cos(5.41*r-3.8*a-3.27*t);
+        C tint=mix(C(.072,.324,.669),C(.128,.878,.823),.51*sheen+.49*S(.097,.52,u));
+        tint=mix(tint,C(.702,.663,.983),S(.32,.831,u)*(.68+.19*sin(2.*a)));
+        tint=mix(tint,C(.072,.17,.415),S(.731,.913,u));
+        tint*=.823+.21*sheen+.032*stroke+.108*fleck;
+        tint+=C(.37,.31,.187)*pow(saturate(sin(3.41*u+.04)),6.)*sheen;
+        tint=mix(tint,jade,cover(stripe-.026,.011)*.61);
+        tint=mix(tint,silk,cover(abs(stripe-.045)-.012,.011)*.74);
+        tint=mix(tint,foil(7.*u-4.*a-t),cover(abs(u+.015*cos(47.*a)-.858)-.006,.003));
+        tint=mix(tint,foil(17.*a+t),cover(abs(u-.982)-.013,.004));
+        tint+=C(.62,.53,.328)*pow(saturate(.46+.53*cos(44.*a)),4.)*exp(-sq((u-.921)/.026));
+        tint+=C(.734,.675,.36)*pow(fleck,26.)*S(.218,.53,u);
+        tint+=C(.964,.878,.556)*pow(saturate(cos(34.*a+2.*sin(4.*u))),7.)*exp(-sq((u-.54-.13*cos(21.*a))/.136))*.411;
+        c=mix(c,tint*(.928+.099*flap),.921);
+    }
+    float y=q.y-.235;
+    float ant=abs(q.x-(.012+.138*y+.762*y*y));
+    c=mix(c,brass,cover(max(ant-.0041,abs(y-.204)-.204)));
+    c+=silk*star(q-V(.196,.643),.067);
+    float body=egg(q+V(0,.096),V(.037,.406),0.);
+    c=mix(c,foil(29.*q.y),cover(body));
+    c=mix(c,jade,cover(body+.009));
+    c=mix(c,foil(15.*q.x+t),disk(q-V(0,.204),.049));
+    c+=C(1.23,.762,.29)*exp(-42.*len2(q-V(0,.106)));
+    c+=silk*star(v-V(0,.098),.132);
+    return mix(sky,c,S(-.41,.17,t));
+}
+C afterglow(V p,float t,Atlas tex){
+    C c=festival(p,t-16.);
+    if(t<16.92)c=butterfly(c,p,t-14.);
+    if(t<14.55){
+        float k=S(13.34,14.44,t-.168*p.x+.09*p.y+.125*(fb(p*3.,3)-.5));
+        c=mix(mountains(p,t-8.,tex),c,k);
+        c+=C(.39,.263,.163)*sin(pi*k)*(.32+.58*noise(p*V(1.28,4.)));
+    }
+    if(t<16.84){
+        for(int i=0;i<29;i++){
+            float j=float(i);
+            float k=hash(j+173.);
+            float u=(t-13.32)*(.324+.397*k)-.766*hash(j+311.);
+            V b=V(5.2*u-2.38,.92*cos(4.32*j)+.196*sin(t*3.21+4.*j));
+            V q=spin(p-b,2.66*t+11.6*j);
+            float size=.011+.083*pow(k,2.);
+            float petal=egg(q,V(size,size*(.31+.164*cos(j+t*5.6))),0.);
+            float fade=S(-.21,.36,u)*S(1.12,.656,u)*S(16.86,15.49,t);
+            c=mix(c,mix(C(1.,.51,.327),C(1.29,1.04,.678),S(-size,size,q.y)),cover(petal)*fade);
+            c+=C(.27,.125,.025)*exp(-sq(length(q)/(.74*size)))*fade;
+        }
+    }
+    return c;
+}

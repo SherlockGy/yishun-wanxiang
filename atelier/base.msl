@@ -1,0 +1,34 @@
+#include <metal_stdlib>
+using namespace metal;
+typedef float2 V;
+typedef float3 C;
+typedef texture2d<float> Atlas;
+struct Params{int width,height,frame,samples;};
+constant float pi=3.14159265, tau=6.28318531;
+constant C ink=C(.036,.038,.052),paper=C(.963,.941,.871), red=C(1.,.188,.075);
+constexpr sampler linearSampler(coord::normalized,filter::linear,mip_filter::linear,address::clamp_to_edge);
+float sq(float a){return a*a;}
+float len2(V a){return dot(a,a);}
+V spin(V p,float a){return V(cos(a)*p.x-sin(a)*p.y,sin(a)*p.x+cos(a)*p.y);}
+V polar(float a){return V(cos(a),sin(a));}
+float S(float a,float b,float u){float x=saturate((u-a)/(b-a));return x*x*(3.-2.*x);}
+float O(float a,float b,float u){float x=saturate((u-a)/(b-a));return 1.-pow(1.-x,4.);}
+float I(float a,float b,float u){return pow(saturate((u-a)/(b-a)),4.);}
+float hash(float n){n=fract(n*.1031);n*=n+33.33;n*=n+n;return fract(n);}
+float rnd(V v){C q=fract(v.xyx*C(.1031,.1030,.0973));q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+float noise(V p){V u=fract(p),i=floor(p);u=u*u*(3.-2.*u);return mix(mix(rnd(i),rnd(i+V(1,0)),u.x),mix(rnd(i+V(0,1)),rnd(i+1.),u.x),u.y);}
+float fb(V p,int n=5){float k=.5,h=0.;for(int i=0;i<n;i++){h+=k*noise(p);p=spin(p,1.08)*2.08+11.22;k*=.5;}return h;}
+float cover(float d,float w=.00095){return S(w,-w,d);}
+float disk(V p,float r){return cover(length(p)-r);}
+float ring(V p,float r,float w){return cover(abs(length(p)-r)-w);}
+float seg(V p,V b){return length(p-b*saturate(dot(b,p)/dot(b,b)));}
+float star(V p,float scale){p=abs(p/scale);return S(1.025,.975,sqrt(p.x)+sqrt(p.y));}
+float cell(V p,int n,Atlas tex){
+    p=p*V(1,-1)+.5;
+    if(any(abs(p-.5)>=.5))return 0.;
+    return tex.sample(linearSampler,(p+V(n%8,n/8))/V(8,4),level(0.)).r;
+}
+float glyph(V p,int n,float size,Atlas tex){return cell(p/size,n,tex);}
+float arc(float a,float num,float ratio){return S(.01,-.01,abs(fract(a*num/tau+.5)-.5)-ratio*.5);}
+float beats(float t){return exp(-fract(t*2.)*6.);}
+

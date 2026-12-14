@@ -1,0 +1,192 @@
+// 雾中山水。远山、近岸和水面各用独立的空间尺度与视差。
+float ridge(float x,int layer,float t){
+    float i=float(layer);
+    float u=x*(1.52-.15*i)+i*14.+.052*t*(1.+i);
+    float z=.0,amp=.59;
+    for(int j=0;j<8;j++){
+        float m=abs(noise(V(u,i*4.18))-.5)*2.;
+        z+=amp*pow(1.-m,2.1);u=u*2.13+17.;amp*=.51;
+    }
+    float valley=S(.14,1.72,abs(x-.24*sin(i*3.45-.48*t)));
+    if(layer>=4)valley=S(.54,1.85,abs(x-.24*sin(t+5.*i)));
+    return -.037-i*.103+z*(.42+.49*valley)+valley*(.24+.088*i)-.13*sq(sin(2.*x+i));
+}
+float isle(V p,float t){
+    V q=p;q.y+=.002*cos(t*4.);
+    // 远帆
+    float h=.055*(1.-saturate(sq((q.x-.011)/.072)));
+    float boat=cover(max(abs(q.x-.011)-.069,abs(q.y+.008)-.21*h));
+    boat=max(boat,cover(seg(q,V(0,.133))-.0016));
+    float v=q.y/.123;
+    float sail=max(abs(v-.55)-.45,max(-q.x-.057*(1.-v*v),q.x+.005));
+    boat=max(boat,cover(sail));
+    return max(boat,cover(max(abs(v-.41)-.31,max(q.x-.036*(1.-v),.004-q.x))));
+}
+C scroll(V p,float t,V sun,float sunSize){
+    V cp=p;
+    float water=-.347;
+    float wd=max(water-p.y,0.);
+    if(wd>0.){
+        float w=fb(V(p.x*6.,p.y*139./(.42+wd)+t*2.),4)-.5;
+        cp.y=water+wd*.84+w*(.037+.45*wd);
+        cp.x+=w*(.03+.087*wd);
+    }
+    float r=length(cp-sun);
+    float d=r/sunSize;
+    V cloud=cp*V(1.52,5.21)+V(.129*t,.04*t);
+    float vapor=fb(cloud,6);
+    float light=1.;
+    C sky=mix(C(.99,.784,.568),C(.195,.43,.50),S(-.16,1.29,cp.y+.26*vapor));
+    sky=mix(C(.99,.797,.597),sky,.38+.62*S(0.,1.76,t));
+    sky=mix(sky,C(.98,.894,.735),S(.23,.86,vapor)*.61*light);
+    C c=sky+C(.47,.18,.031)*exp(-1.26*abs(d-1.));
+    if(d<1.){
+        V phase=(cp-sun)*3.54/sunSize-t*.05;
+        float grain=fb(phase+2.*fb(phase*1.7,5),7);
+        c=mix(C(1.,.235,.103),C(1.23,.64,.214),saturate(.47-(cp.y-sun.y)/sunSize*.39+(grain-.51)*.76));
+        c=mix(C(1.76,1.34,.841),c,S(-.04,1.42,t));
+    }
+    float cloudBank=fb(cloud*V(.56,1.42)-V(t*.09,0.),5);
+    c=mix(c,sky,S(.52,.86,cloudBank)*.89*S(.32,1.53,t));
+    // 让远景先露脸，近景依次掠过画面边缘
+    for(int i=0;i<6;i++){
+        float k=float(i)/5.;
+        float x=cp.x*(1.-(.56+.38*k)*(1.-O(.24,2.9,t)));
+        float h=ridge(x,i,t)-(.63+.36*k)*(1.-O(.18+.52*k,2.67+.51*k,t));
+        float m=h-cp.y;
+        if(m<-.002)continue;
+        V uv=V(x+.21*cp.y,cp.y);
+        float rock=fb(uv*V(18.,4.)+41.*k,5);
+        float fog=fb(V(cp.x*2.2+t*.18,cp.y*9.8)+12.4*k,4);
+        float mist=S(-.18,.48,m+.28*(fog-.5))*(1.-k*.75);
+        C stone=mix(C(.258,.462,.49),C(.014,.054,.077),k);
+        stone+=C(.181,.159,.12)*pow(rock,2.)*(1.-.78*k);
+        float edge=S(.015,.0,m)*S(.33,.76,rock);
+        stone+=C(.54,.378,.21)*edge*(1.-k*.69);
+        C wash=mix(stone,C(.938,.82,.68),mist);
+        wash=mix(wash,sky,.51*sq(1.-k));
+        c=mix(c,wash,cover(-m));
+    }
+    V origin=V(-.48+.061*t,-.43);
+    if(wd>0.){
+        float a=noise(V(p.x*18.,p.y*276.+t*3.2));
+        float b=noise(V(p.x*62.+t,p.y*709.));
+        float spec=exp(-sq((p.x-sun.x)/(.056+.28*wd)));
+        c=mix(c,C(.016,.172,.213),.09+.62*wd);
+        c+=(a+b-.93)*(.071+wd*.125);
+        c+=C(1.58,.77,.28)*spec*S(.46,.89,.61*a+.44*b);
+        c=mix(c,ink,isle(p-origin,t)*S(1.,2.68,t));
+        c+=.42*S(1.,2.68,t)*cover(abs(p.y-origin.y+.017+.001*sin(240.*p.x))- .0011)*S(.17,.02,abs(p.x-origin.x));
+    }
+    return c;
+}
+// 以肩、肘、腕三段控制羽片方向。近翼和远翼使用不同的透视缩短。
+float egg(V p,V r,float a){
+    return (length(spin(p,a)/r)-1.)*min(r.x,r.y);
+}
+float feather(V p,V a,V b,float w,float curl){
+    V axis=b-a;
+    float l=length(axis);
+    V e=axis/l;
+    V q=p-a;
+    float t=dot(q,e)/l;
+    float d=dot(q,V(e.y,-e.x))+curl*t*(1.-t);
+    float taper=sqrt(saturate(1.-sq(t*2.-1.)));
+    return max(abs(d)-w*taper*(1.18-.45*t),max(-t,t-1.)*l);
+}
+C wings(C c,V p,float phase,float farWing){
+    float swing=sin(phase);
+    float bend=sin(phase-.64);
+    float lift=sin(phase-.98);
+    V b=V(.053,.008);
+    V elbow=V(-.067+.146*farWing,.048+.296*swing);
+    V wrist=elbow+V(.134+.076*farWing+.067*cos(phase),.33*bend+.063);
+    V tip=wrist+V(-.279+.26*farWing+.26*cos(phase-.94),.61*lift);
+    float f=farWing;
+    C shade=mix(C(.77,.835,.841),C(.235,.4,.48),f);
+    C black=mix(C(.012,.055,.089),C(.062,.148,.187),f);
+    for(int j=0;j<12;j++){
+        float z=float(j)/11.;
+        V root=mix(elbow,wrist,z);
+        V peak=mix(elbow+V(-.45,.023),tip,z);
+        peak+=V(-.181,.15*lift)*sin(pi*z);
+        float d=feather(p,root+V(.062,-.03),peak,.087-.047*z,-.13);
+        C tone=mix(black,shade,.16*z+.14*saturate((-d)/.04));
+        c=mix(c,tone,cover(d,.0023));
+    }
+    for(int j=0;j<10;j++){
+        float z=float(j)/9.;
+        V root=mix(b,elbow,z);
+        V peak=mix(V(-.385,-.043),elbow+V(-.478,.024),z);
+        c=mix(c,black+.056*z,cover(feather(p,root,peak,.086,-.11),.0023));
+    }
+    for(int j=0;j<17;j++){
+        float z=float(j)/16.;
+        V root=z<.47?mix(b,elbow,z/.47):mix(elbow,wrist,(z-.47)/.53);
+        V end=z<.47?mix(V(-.34,.01),elbow-V(.34,.001),z/.47):mix(elbow-V(.34,.001),wrist+(tip-wrist)*.43,(z-.47)/.53);
+        end.x-=.062*sin(z*pi);
+        float d=feather(p,root+V(.086,0.),end,.115-.06*z,-.045);
+        C col=shade*(.82+.16*z+.21*S(.0,-.046,d));
+        c=mix(c,col,cover(d,.002));
+    }
+    float d=min(seg(p-b,elbow-b)-.081,seg(p-elbow,wrist-elbow)-.058);
+    c=mix(c,shade*1.12+.015,S(.002,-.037,d));
+    return c;
+}
+C crane(C c,V p,float t){
+    float phase=5.2*t-1.02;
+    if(any(abs(p)>V(1.42,1.56)))return c;
+    p=spin(p,.06*cos(phase));
+    C dark=C(.011,.037,.052);
+    c=wings(c,p*V(.984,1.08),phase+.18,1.);
+    for(int i=0;i<2;i++){
+        V end=V(-1.01-.05*i,-.086-.057*i-.019*sin(phase-.38*i));
+        c=mix(c,dark,cover(seg(p-V(-.114,0.),end+V(.114,0.))-.009,.002));
+        c=mix(c,dark,cover(feather(p,end+V(.018,.0),end+V(-.111,-.014),.013,.014),.002));
+    }
+    // 丹顶、眼、喙和飞行时平伸的颈线
+    float x=saturate((p.x-.09)/.675);
+    float h=.019+.112*S(.18,1.,x)-.021*sin(tau*x);
+    float w=.026+.052*pow(1.-x,4.)+.011*pow(x,6.);
+    float neck=max(abs(p.y-h)-w,abs(p.x-.43)-.344);
+    C white=C(1.03,.963,.826);
+    c=mix(c,mix(white,dark,S(.378,.46,x)*S(.027,.0,p.y-h)),cover(neck,.002));
+    V head=p-V(.765,.144);
+    c=mix(c,dark,cover(egg(head,V(.093,.056),-.23),.002));
+    c=mix(c,C(.985,.143,.037),cover(egg(head-V(.005,.043),V(.056,.018),-.24),.002));
+    c=mix(c,white,cover(egg(head+V(.056,-.012),V(.094,.015),-.205),.002));
+    c=mix(c,C(1.,.719,.23),disk(head-V(.033,.01),.009));
+    V beak=head-V(.065,.009);
+    c=mix(c,C(.168,.148,.092),cover(max(abs(beak.y-.084*beak.x)-(.019-.066*beak.x),abs(beak.x-.137)-.137),.002));
+    c=mix(c,dark,cover(egg(p+V(.235,.0),V(.194,.064),-.116)));
+    c=mix(c,mix(C(.57,.69,.714),white,S(-.13,.017,p.y)),cover(egg(p,V(.294,.127),-.084)));
+    c=wings(c,p,phase,0.);
+    return c;
+}
+C mountains(V p,float t,Atlas tex){
+    float back=O(.02,2.71,t);
+    float r=.391+.171*(1.-back)-.023*t;
+    V sun=V(.24*sin(t*.74)*back,.294-.104*back+.045*t);
+    float push=S(3.32,4.9,t);
+    C c=scroll(p/(1.+.46*push)+V(.45,.022)*push,t,sun,r);
+    // 远处的雁阵
+    for(int j=0;j<17;j++){
+        float i=float(j);
+        V b=V(-1.77+.48*t-i*.086,.292+.14*cos(.5*t+i*.44)+.16*hash(i+16.));
+        V q=(p/(1.+.46*push)+V(.45,.022)*push-b)/(.018+.025*hash(i+3.));
+        if(abs(q.x)<1.){
+            float y=abs(q.x)*(.18+.44*sin(t*5.+i*61.))-.33*sq(q.x);
+            c=mix(c,ink,cover(abs(q.y-y)-(.073-.062*abs(q.x)),.036)*.85);
+        }
+    }
+    float appear=S(1.68,2.54,t)*(1.-S(4.,4.58,t));
+    V title=p-V(1.389,.45);
+    c=mix(c,paper,appear*(glyph(title,10,.184,tex)+glyph(title+V(0,.224),11,.184,tex)));
+    c=mix(c,C(1.11,.842,.56),appear*star(title+V(0,.419),.044));
+    float follow=S(3.32,4.9,t);
+    float x=-2.14+.93*(t-1.03)-1.59*follow-.44*follow*(t-4.9)+1.94*S(5.19,6.23,t);
+    float size=.103+.135*S(1.54,3.5,t)+.52*follow+.18*S(5.25,6.05,t);
+    V loc=V(x,.026+.164*sin(1.56*t-1.)-.031*sin(5.2*t)-.17*follow);
+    c=crane(c,(p-loc)/size,t);
+    return c;
+}

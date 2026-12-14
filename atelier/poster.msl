@@ -1,0 +1,152 @@
+// 贯穿片头和结尾的纸面、金箔与青绿山色。
+constant C jade=C(.028,.211,.238), brass=C(.815,.536,.213), silk=C(1.,.959,.855);
+C foil(float x){
+    return mix(C(.73,.398,.124),C(1.18,.929,.54),.52+.36*sin(x)+.12*sin(x*3.));
+}
+C paperSky(V p,float t){
+    C c=mix(C(.971,.883,.734),C(1.,.981,.91),.81-.36*p.y-.17*p.x);
+    float grain=fb(p*3.85+V(.046*t,.017*t),4)-.48;
+    c+=grain*C(.053,.065,.073);
+    for(int i=0;i<3;i++){
+        V z=p*V(9.,15.)+V(.25*t,.28*t)+float(i)*9.;
+        V g=floor(z);
+        float k=rnd(g);
+        if(k>.92){
+            V v=spin(fract(z)-.5+.31*polar(k*152.),k*301.);
+            c=mix(c,brass,cover(max(abs(v.x)-.087,abs(v.y)-.048),.016)*.302);
+        }
+    }
+    return c;
+}
+C hills(C c,V p,float t,float bottom){
+    for(int i=0;i<4;i++){
+        float j=float(i);
+        float x=p.x+.205*t-.38*j;
+        float h=bottom-.085*j+.135*sin(2.45*x+.87*j)+.073*cos(x*4.17-.31*t+.72*j)+.145*p.x*p.x;
+        float d=p.y-h;
+        C tint=mix(C(.64,.803,.736),C(.012,.243,.266),j/3.);
+        tint+=.029*cos(72.*d+.39*x)+.15*S(-.39,.0,d);
+        c=mix(c,tint,cover(d,.0016)*(.32+.202*j));
+        c=mix(c,foil(x*4.-t),cover(abs(d)-.002,.0015)*.96);
+        c=mix(c,brass,cover(abs(d-.021)-.0011,.0015)*.55);
+    }
+    return c;
+}
+// 裱画折扇由左右边骨向外展开，扇面的山水随折痕变化，扇坠略有滞后。
+C landscapeFan(C c,V p,float t,float scale,float opening){
+    V q=spin(p,.11*(1.-opening)+.048*sin(2.12*t))/scale;
+    float a=atan2(q.x,q.y),r=length(q);
+    float angle=.243+.893*opening;
+    float sector=a/angle;
+    float k=fract((sector+.999999)*10.);
+    float fold=abs(k-.5)*2.;
+    float edge=max(abs(sector)-1.,max(.407-r,r-1.101+.008*fold));
+    float wood=abs(fold-.98);
+    c*=1.-S(.113,-.13,edge+.024*q.y)*.197;
+    if(edge<.003){
+        V m=V(q.x*1.66+.014*fold,q.y*1.78-1.179);
+        C art=scroll(m,2.61+.39*t,V(.393,.202),.243);
+        art=mix(art,silk,.085)*(.955+.055*fold-.123*step(.5,k));
+        art=mix(art,foil(6.*a+t),cover(abs(r-1.084+.008*fold)-.007,.002));
+        art=mix(art,brass,cover(abs(r-.423)-.009,.0015));
+        art=mix(art,foil(r*3.+t),S(.042,.0,wood)*.46);
+        c=mix(c,art,cover(edge,.0015));
+    }
+    if(abs(sector)<1.&&r<.408){
+        float w=abs(fract((sector+1.)*10.+.5)-.5)*.1*angle*r;
+        c=mix(c,mix(jade,brass,.34+1.6*w),cover(w-.0067,.0014));
+        c=mix(c,foil(7.*r-t),cover(w-.0021,.001));
+    }
+    for(int i=0;i<2;i++){
+        V v=spin(q,(i?1.:-1.)*angle);
+        float d=max(abs(v.x)-.014,abs(v.y-.552)-.552);
+        c=mix(c,jade,cover(d));c=mix(c,foil(5.*r+t),cover(d+.007));
+    }
+    V tassel=spin(q,.28*sin(3.32*t+.21));
+    float v=clamp((-tassel.y-.19)/.193,0.,1.);
+    c=mix(c,brass,cover(seg(tassel,V(0,-.21))-.003));
+    V silkCord=tassel+V(.016*sin(4.*v)*v,0.);
+    float fringe=max(abs(silkCord.x)-(.017+.023*v),abs(tassel.y+.283)-.091);
+    c=mix(c,C(.835,.175,.069)+.066*cos(615.*silkCord.x),cover(fringe));
+    c=mix(c,brass,disk(tassel+V(0,.187),.027));
+    c=mix(c,C(.902,.217,.115),disk(tassel+V(0,.124),.032));
+    c=mix(c,jade,disk(q,.061));
+    c=mix(c,foil(51.*q.y+t),disk(q,.048));
+    return mix(c,silk,star(q,.036));
+}
+C first(V p,float t,Atlas tex){
+    float bloom=O(.0,1.27,t);
+    V q=p+V(0,.421+.046*cos(3.12*t));
+    C c=hills(paperSky(p,t),p,t,-1.03);
+    c=landscapeFan(c,q,t,.914+.165*(1.-bloom),bloom);
+    for(int i=0;i<2;i++){
+        float side=i?1.:-1.;
+        float k=O(.251+i*.154,.986+i*.154,t);
+        V z=p-V(side*(1.308+.134*(1.-k)),.123-(1.-k)*.23);
+        c=mix(c,jade,cell(z/V(.612,.69),i,tex)*k);
+        V knot=z-V(0,.463);
+        c=mix(c,brass,star(knot,.058)*k);
+    }
+    return c;
+}
+// 不同层的波峰有独立速度，金色轮廓带过镜头，留出标题阅读空间。
+float tide(V p,float t){
+    return .25*sin(1.73*p.x-.978*t)+.14*cos(3.3*p.x+.74*t)+.12*p.x;
+}
+C silkTitle(V p,float t,Atlas tex){
+    C c=mix(C(.009,.148,.181),C(.037,.409,.397),S(-1.,1.1,p.y+.49*sin(1.95*p.x-t)));
+    for(int layer=0;layer<2;layer++){
+        V z=layer?-p:p;
+        for(int i=0;i<4;i++){
+            float l=float(i);
+            float x=z.x+.359*l;
+            float d=z.y+.924+l*.099-.072*x*x-.24*sin(2.13*x-1.65*t+layer*2.7)-.089*cos(4.12*x+.86*t);
+            C band=mix(C(.064,.563,.522),C(.809,.906,.783),l*.26+.19*layer)*(.72+.23*cos(13.*d));
+            c=mix(c,band,cover(d)*.86);
+            c=mix(c,foil(4.*x+1.4*t),cover(abs(d)-.004));
+            for(int j=1;j<6;j++)c=mix(c,silk,.36*cover(abs(d+.012*j)-.00085));
+        }
+    }
+    for(int j=0;j<2;j++){
+        float side=j?1.:-1.;
+        float k=O(.108+j*.11,.789+.11*j,t);
+        V q=p-V(side*(.489+.166*(1.-k)),side*(.436*(1.-k)+.026*sin(3.21*t)));
+        float size=.93+.217*(1.-k)+.052*sin(t*2.36);
+        for(int i=6;i>=0;i--){
+            float u=float(i)/6.;
+            V v=(q-u*V(.019,-.029))/size;
+            C tint=i>0?foil(8.*v.y-t+u):mix(silk,C(1.,.758,.404),.64*S(.14,-.51,v.y));
+            c=mix(c,tint,k*cell(v,2+j,tex));
+        }
+    }
+    for(int i=0;i<24;i++){
+        float n=float(i);
+        V z=p-V(hash(n+.67)*3.23-1.62+.098*t,.88*sin(11.*n)+.087*t);
+        c+=foil(.51*n)*star(z,.035+.033*sin(5.*n+t*4.))*S(.91,1.43,abs(p.x))*.84;
+    }
+    return c;
+}
+C opening(V p,float t,Atlas tex){
+    float d=p.y-tide(p,t)-mix(-1.72,1.76,S(1.46,2.36,t));
+    if(d>.224)return first(p,t,tex);
+    C c=silkTitle(p,t-1.69,tex);
+    c=mix(c,foil(5.*p.x-t),cover(abs(d-.043)-.029));
+    c=mix(c,C(.539,.792,.726),cover(abs(d-.13)-.058));
+    c=mix(c,foil(4.*p.x+t),cover(abs(d-.183)-.006));
+    return mix(c,first(p,t,tex),S(.175,.222,d));
+}
+C closure(V p,float t,Atlas tex){
+    float k=S(.65,1.95,t);
+    C c=hills(paperSky(p,t),p,t,-.74-.283*k);
+    V z=p-V(0,.408-.445*(1.-k));
+    c=landscapeFan(c,z,t,.382+.368*(1.-k),O(.19,1.66,t));
+    for(int i=0;i<4;i++){
+        float m=O(1.009+i*.107,1.96+i*.107,t);
+        V a=p-V((i-1.5)*(.545+.14*(1.-m)+.003*t),-.119-.238*(1.-m));
+        c=mix(c,jade,m*glyph(a,i,.553,tex));
+    }
+    V line=p+V(0,.589);
+    c=mix(c,brass,S(1.85,2.55,t)*star(line,.049));
+    c=mix(c,brass,S(1.85,2.55,t)*cover(abs(line.y)-.0014)*S(.094,.12,abs(line.x))*S(.516,.36,abs(line.x)));
+    return c;
+}
